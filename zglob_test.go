@@ -26,6 +26,7 @@ type testZGlob struct {
 }
 
 var testGlobs = []testZGlob{
+	{`*`, []string{`a`, `foo`, `hoo`, `zzz`}, ""},
 	{`fo*`, []string{`foo`}, ""},
 	{`foo`, []string{`foo`}, ""},
 	{`foo/*`, []string{`foo/bar`, `foo/baz`}, ""},
@@ -66,6 +67,7 @@ func setup() (string, string) {
 	tmpdir, err := ioutil.TempDir("", "zglob")
 	fatalIf(err)
 
+	fatalIf(os.Mkdir(filepath.Join(tmpdir, "a"), 0755))
 	fatalIf(os.MkdirAll(filepath.Join(tmpdir, "foo/baz"), 0755))
 	fatalIf(os.MkdirAll(filepath.Join(tmpdir, "foo/bar"), 0755))
 	fatalIf(ioutil.WriteFile(filepath.Join(tmpdir, "foo/bar/baz.txt"), []byte{}, 0644))

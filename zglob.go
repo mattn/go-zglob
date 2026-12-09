@@ -244,6 +244,9 @@ func glob(pattern string, followSymlinks bool) ([]string, error) {
 	matches := []string{}
 
 	err = fastwalk.FastWalk(zenv.root, func(path string, info os.FileMode) error {
+		if path == zenv.root && info.IsDir() {
+			return nil
+		}
 		if zenv.root == "." && len(zenv.root) < len(path) {
 			path = path[len(zenv.root)+1:]
 		}
@@ -260,9 +263,6 @@ func glob(pattern string, followSymlinks bool) ([]string, error) {
 		}
 
 		if info.IsDir() {
-			if path == "." || len(path) <= len(zenv.root) {
-				return nil
-			}
 			if zenv.fre.MatchString(path) {
 				mu.Lock()
 				matches = append(matches, path)
