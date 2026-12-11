@@ -300,6 +300,44 @@ func TestMatchTrailingEscape(t *testing.T) {
 	}
 }
 
+func TestMatchEscapedNonLatin1(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("backslash is a path separator on Windows")
+	}
+	cases := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{`foo/\界`, `foo/界`, true},
+		{`foo/\界x`, `foo/界x`, true},
+		{`foo/\界`, `foo/u`, false},
+		{`foo/\界`, `foo/4`, false},
+	}
+	for _, c := range cases {
+		got, err := Match(c.pattern, c.name)
+		if err != nil || got != c.want {
+			t.Errorf("Match(%q, %q) = %v, %v; want %v, nil", c.pattern, c.name, got, err, c.want)
+		}
+	}
+}
+
+func TestMatchNegationNonLatin1(t *testing.T) {
+	cases := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{`foo/!(界)`, `foo/abc`, true},
+		{`foo/!(界)`, `foo/界`, false},
+		{`foo/!(界)`, `foo/u`, true},
+	}
+	for _, c := range cases {
+		got, err := Match(c.pattern, c.name)
+		if err != nil || got != c.want {
+			t.Errorf("Match(%q, %q) = %v, %v; want %v, nil", c.pattern, c.name, got, err, c.want)
+		}
+	}
+}
+
 func TestFollowSymlinks(t *testing.T) {
 	tmpdir, err := ioutil.TempDir("", "zglob")
 	if err != nil {

@@ -50,7 +50,7 @@ func New(pattern string) (*zenv, error) {
 	globmask := ""
 	root := ""
 	for n, i := range strings.Split(toSlash(pattern), "/") {
-		if root == "" && strings.ContainsAny(i, "*{[") {
+		if root == "" && (strings.ContainsAny(i, "*{[\\") || strings.Contains(i, "!(")) {
 			if globmask == "" {
 				root = "."
 			} else {
@@ -97,7 +97,7 @@ func New(pattern string) (*zenv, error) {
 	for i := 0; i < len(cc); i++ {
 		if i < len(cc)-1 && cc[i] == '\\' {
 			i++
-			fmt.Fprintf(&filemask, "[\\x%02X]", cc[i])
+			fmt.Fprintf(&filemask, "[\\x{%X}]", cc[i])
 			if staticDir {
 				dirmask.WriteRune(cc[i])
 			}
@@ -153,7 +153,7 @@ func New(pattern string) (*zenv, error) {
 						} else if ('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || 255 < c {
 							b.WriteRune(c)
 						} else {
-							fmt.Fprintf(&b, "[\\x%02X]", c)
+							fmt.Fprintf(&b, "[\\x{%X}]", c)
 						}
 					}
 				}
@@ -172,7 +172,7 @@ func New(pattern string) (*zenv, error) {
 						break
 					} else {
 						c := cc[j]
-						fmt.Fprintf(&b, "[^\\x%02X/]*", c)
+						fmt.Fprintf(&b, "[^\\x{%X}/]*", c)
 					}
 				}
 				if pattern := b.String(); pattern != "" {
@@ -189,7 +189,7 @@ func New(pattern string) (*zenv, error) {
 			if c == '/' || ('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || 255 < c {
 				filemask.WriteRune(c)
 			} else {
-				fmt.Fprintf(&filemask, "[\\x%02X]", c)
+				fmt.Fprintf(&filemask, "[\\x{%X}]", c)
 			}
 			if staticDir {
 				dirmask.WriteRune(c)
