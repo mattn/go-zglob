@@ -28,6 +28,10 @@ type testZGlob struct {
 var testGlobs = []testZGlob{
 	{`*`, []string{`a`, `foo`, `hoo`, `zzz`}, ""},
 	{`fo*`, []string{`foo`}, ""},
+	{`?`, []string{`a`}, ""},
+	{`?oo`, []string{`foo`, `hoo`}, ""},
+	{`?oo/ba?`, []string{`foo/bar`, `foo/baz`, `hoo/bar`}, ""},
+	{`fo?`, []string{`foo`}, ""},
 	{`foo`, []string{`foo`}, ""},
 	{`foo/*`, []string{`foo/bar`, `foo/baz`}, ""},
 	{`foo/b[a]*`, []string{`foo/bar`, `foo/baz`}, ""},
@@ -104,7 +108,9 @@ func TestGlob(t *testing.T) {
 		}
 		got, err := Glob(test.pattern)
 		if err != nil {
-			if !strings.Contains(err.Error(), test.err) {
+			// A row with no expected error must not error: an empty want would
+			// otherwise match any error through Contains and pass silently.
+			if test.err == "" || !strings.Contains(err.Error(), test.err) {
 				t.Error(err)
 			}
 			continue
@@ -128,7 +134,9 @@ func TestGlobAbs(t *testing.T) {
 		}
 		got, err := Glob(pattern)
 		if err != nil {
-			if !strings.Contains(err.Error(), test.err) {
+			// A row with no expected error must not error: an empty want would
+			// otherwise match any error through Contains and pass silently.
+			if test.err == "" || !strings.Contains(err.Error(), test.err) {
 				t.Error(err)
 			}
 			continue
