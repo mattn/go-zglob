@@ -436,3 +436,33 @@ func BenchmarkGlob(b *testing.B) {
 		}
 	}
 }
+
+func TestGlobOneCharacterDirectory(t *testing.T) {
+	tmpdir := t.TempDir()
+	for _, dir := range []string{"x", "xy"} {
+		if err := os.MkdirAll(filepath.Join(tmpdir, dir), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := ioutil.WriteFile(filepath.Join(tmpdir, dir, "y.txt"), []byte{}, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	curdir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(tmpdir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(curdir)
+
+	got, err := Glob("*/y.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := []string{"x/y.txt", "xy/y.txt"}
+	if !check(expected, got) {
+		t.Errorf(`zglob failed: expected %v but got %v`, expected, got)
+	}
+}
