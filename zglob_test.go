@@ -281,6 +281,35 @@ func TestMatch(t *testing.T) {
 	}
 }
 
+func TestMatchUnclosedBracket(t *testing.T) {
+	cases := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{`foo[ab`, `foo[ab`, true},
+		{`foo[ab`, `fooaab`, false},
+		{`foo[`, `foo[`, true},
+		{`foo[`, `foo`, false},
+		{`foo{a,b`, `foo{a,b`, true},
+		{`foo{a,b`, `fooaa,b`, false},
+		{`foo{`, `foo{`, true},
+		{`foo!(a`, `foo!(a`, true},
+		{`foo!(a`, `foobba`, false},
+		{`{a,b}[`, `a[`, true},
+		{`*[`, `foo[`, true},
+	}
+	for _, c := range cases {
+		got, err := Match(c.pattern, c.name)
+		if err != nil {
+			t.Errorf("Match(%q, %q) error: %v", c.pattern, c.name, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("Match(%q, %q) = %v, want %v", c.pattern, c.name, got, c.want)
+		}
+	}
+}
+
 func TestMatchTrailingEscape(t *testing.T) {
 	cases := []struct {
 		pattern, name string
