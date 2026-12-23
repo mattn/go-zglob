@@ -46,6 +46,17 @@ func toSlash(path string) string {
 	return buf.String()
 }
 
+// closed reports whether the closing bracket is in the rest of the pattern.
+// Without it, the opening bracket is an ordinary character.
+func closed(rest []rune, bracket rune) bool {
+	for _, c := range rest {
+		if c == bracket {
+			return true
+		}
+	}
+	return false
+}
+
 func New(pattern string) (*zenv, error) {
 	globmask := ""
 	root := ""
@@ -121,6 +132,10 @@ func New(pattern string) (*zenv, error) {
 			}
 		} else if cc[i] == '[' { // range
 			staticDir = false
+			if !closed(cc[i+1:], ']') {
+				filemask.WriteString("[\\x{5B}]")
+				continue
+			}
 			var b strings.Builder
 			for j := i + 1; j < len(cc); j++ {
 				if cc[j] == ']' {
@@ -141,7 +156,7 @@ func New(pattern string) (*zenv, error) {
 				continue
 			}
 		} else {
-			if cc[i] == '{' {
+			if cc[i] == '{' && closed(cc[i+1:], '}') {
 				staticDir = false
 				var b strings.Builder
 				for j := i + 1; j < len(cc); j++ {
@@ -167,7 +182,7 @@ func New(pattern string) (*zenv, error) {
 					filemask.WriteByte(')')
 					continue
 				}
-			} else if i < len(cc)-1 && cc[i] == '!' && cc[i+1] == '(' {
+			} else if i < len(cc)-1 && cc[i] == '!' && cc[i+1] == '(' && closed(cc[i+2:], ')') {
 				i++
 				var b strings.Builder
 				for j := i + 1; j < len(cc); j++ {
