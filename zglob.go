@@ -50,7 +50,7 @@ func New(pattern string) (*zenv, error) {
 	globmask := ""
 	root := ""
 	for n, i := range strings.Split(toSlash(pattern), "/") {
-		if root == "" && (strings.ContainsAny(i, "*{[\\") || strings.Contains(i, "!(")) {
+		if root == "" && (strings.ContainsAny(i, "*?{[\\") || strings.Contains(i, "!(")) {
 			if globmask == "" {
 				root = "."
 			} else {
@@ -101,6 +101,11 @@ func New(pattern string) (*zenv, error) {
 			if staticDir {
 				dirmask.WriteRune(cc[i])
 			}
+		} else if cc[i] == '?' {
+			// One character that is not a path separator, as `*` is one run of
+			// them. This comes after the escape branch, so `\?` stays a literal.
+			staticDir = false
+			filemask.WriteString("[^/]")
 		} else if cc[i] == '*' {
 			staticDir = false
 			if i+1 < len(cc) && cc[i+1] == '*' {
@@ -216,8 +221,15 @@ func New(pattern string) (*zenv, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A pattern with no static directory prefix has nothing to prune by.
+	// path.Dir("") is ".", and a mask of "./" would skip every top-level
+	// directory whose name is shorter than it, such as "a".
+	static_dirmask := ""
+	if dirmask.Len() > 0 {
+		static_dirmask = path.Dir(dirmask.String()) + "/"
+	}
 	return &zenv{
-		dirmask: path.Dir(dirmask.String()) + "/",
+		dirmask: static_dirmask,
 		fre:     fre,
 		pattern: pattern,
 		root:    filepath.Clean(root),
@@ -273,7 +285,7 @@ func glob(pattern string, followSymlinks bool) ([]string, error) {
 				mu.Unlock()
 				return nil
 			}
-			if len(path) < len(zenv.dirmask) && !strings.HasPrefix(zenv.dirmask, path+"/") {
+			if zenv.dirmask != "" && len(path) < len(zenv.dirmask) && !strings.HasPrefix(zenv.dirmask, path+"/") {
 				return filepath.SkipDir
 			}
 		}
