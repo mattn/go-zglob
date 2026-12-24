@@ -111,7 +111,7 @@ func TestGlob(t *testing.T) {
 			// A row with no expected error must not error: an empty want would
 			// otherwise match any error through Contains and pass silently.
 			if test.err == "" || !strings.Contains(err.Error(), test.err) {
-				t.Error(err)
+				t.Errorf("%q: unexpected error: %v", test.pattern, err)
 			}
 			continue
 		}
@@ -441,6 +441,96 @@ func BenchmarkGlob(b *testing.B) {
 			if len(got) != len(test.expected) {
 				b.Fatalf(`zglob failed: pattern %q: expected %v but got %v`, test.pattern, test.expected, got)
 			}
+		}
+	}
+}
+
+func TestGlobOneCharacterDirectory(t *testing.T) {
+	tmpdir := t.TempDir()
+	for _, name := range []string{"x/y.txt", "xy/y.txt", "x/z.txt", "x/sub/y.txt", "x/y/z.txt", "x/q"} {
+		p := filepath.Join(tmpdir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := ioutil.WriteFile(p, []byte{}, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	curdir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(tmpdir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(curdir)
+
+	// A pattern whose first component has no static prefix used to prune every
+	// one-character top-level directory, so both `*` and `?` there returned
+	// nothing.
+	for _, test := range []struct {
+		pattern  string
+		expected []string
+	}{
+		{`*/y.txt`, []string{"x/y.txt", "xy/y.txt"}},
+		{`?/y.txt`, []string{"x/y.txt"}},
+		{`?/[xy]*`, []string{"x/y", "x/y.txt"}},
+		{`?/?`, []string{"x/q", "x/y"}},
+		{`?/?/*.txt`, []string{"x/y/z.txt"}},
+		{`?/sub/y.txt`, []string{"x/sub/y.txt"}},
+		{`??/y.txt`, []string{"xy/y.txt"}},
+	} {
+		got, err := Glob(test.pattern)
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", test.pattern, err)
+			continue
+		}
+		if !check(got, test.expected) {
+			t.Errorf("%q: expected %v but got %v", test.pattern, test.expected, got)
+		}
+	}
+}
+
+func TestGlobEscapedQuestionMark(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("backslash is a path separator on Windows")
+	}
+	tmpdir := t.TempDir()
+	for _, name := range []string{"a?b.txt", "aXb.txt", "q?.txt", "qq.txt"} {
+		if err := ioutil.WriteFile(filepath.Join(tmpdir, name), []byte{}, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	curdir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(tmpdir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(curdir)
+
+	// `?` is a wildcard, `\?` and `[?]` are the literal question mark.
+	for _, test := range []struct {
+		pattern  string
+		expected []string
+	}{
+		{`a?b.txt`, []string{"a?b.txt", "aXb.txt"}},
+		{`a\?b.txt`, []string{"a?b.txt"}},
+		{`a[?]b.txt`, []string{"a?b.txt"}},
+		{`q?.txt`, []string{"q?.txt", "qq.txt"}},
+		{`q\?.txt`, []string{"q?.txt"}},
+		{`q[?].txt`, []string{"q?.txt"}},
+	} {
+		got, err := Glob(test.pattern)
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", test.pattern, err)
+			continue
+		}
+		if !check(got, test.expected) {
+			t.Errorf("%q: expected %v but got %v", test.pattern, test.expected, got)
 		}
 	}
 }
