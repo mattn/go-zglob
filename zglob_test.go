@@ -436,3 +436,31 @@ func BenchmarkGlob(b *testing.B) {
 		}
 	}
 }
+
+func TestMatchEscapeInCharacterClass(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("backslash is a path separator on Windows")
+	}
+	cases := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{`[\a]`, `a`, true},
+		{`[\a]`, "\a", false},
+		{`[\d]`, `d`, true},
+		{`[\d]`, `1`, false},
+		{`[\b]`, `b`, true},
+		{`[x\]]`, `]`, true},
+		{`[x\]]`, `x]`, false},
+		{`[\]x]`, `x`, true},
+		{`[!\a]`, `a`, false},
+		{`[!\a]`, `b`, true},
+		{`[\界]`, `界`, true},
+	}
+	for _, c := range cases {
+		got, err := Match(c.pattern, c.name)
+		if err != nil || got != c.want {
+			t.Errorf("Match(%q, %q) = %v, %v; want %v, nil", c.pattern, c.name, got, err, c.want)
+		}
+	}
+}
