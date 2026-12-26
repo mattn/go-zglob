@@ -126,6 +126,11 @@ func New(pattern string) (*zenv, error) {
 				if cc[j] == ']' {
 					i = j
 					break
+				} else if cc[j] == '\\' && j+1 < len(cc) {
+					// A backslash escapes the next character inside a class
+					// too; emit it as a literal instead of a regexp escape.
+					j++
+					fmt.Fprintf(&b, "\\x{%X}", cc[j])
 				} else {
 					b.WriteRune(cc[j])
 				}
