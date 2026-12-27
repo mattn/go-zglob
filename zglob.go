@@ -105,11 +105,12 @@ func New(pattern string) (*zenv, error) {
 			staticDir = false
 			if i+1 < len(cc) && cc[i+1] == '*' {
 				if i+2 < len(cc) && cc[i+2] == '/' {
-					filemask.WriteString("(.*/)?")
+					// Newlines are valid in file names. Let ** match them too.
+					filemask.WriteString("(?s:.*/)?")
 					i += 2
 				} else if i+2 == len(cc) && (i == 0 || cc[i-1] == '/') {
 					// Trailing ** as a whole path component (issue #38).
-					filemask.WriteString(".*")
+					filemask.WriteString("(?s:.*)")
 					i++
 				} else {
 					// **.go / foo**: same as a single *, not recursive.
