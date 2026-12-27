@@ -97,19 +97,6 @@ func FastWalk(root string, walkFn func(path string, typ os.FileMode) error) erro
 				// Signal to the workers to close.
 				close(w.donec)
 
-				// Drain the results channel from the other workers which
-				// haven't returned yet.
-				go func() {
-					for {
-						select {
-						case _, ok := <-w.resc:
-							if !ok {
-								return
-							}
-						}
-					}
-				}()
-
 				wg.Wait()
 				return err
 			}
@@ -140,13 +127,20 @@ func FastWalk(root string, walkFn func(path string, typ os.FileMode) error) erro
 // doWork reads directories as instructed (via workc) and runs the
 // user's callback function.
 func (w *walker) doWork(wg *sync.WaitGroup) {
+	defer wg.Done()
 	for {
 		select {
 		case <-w.donec:
-			wg.Done()
 			return
 		case it := <-w.workc:
-			w.resc <- w.walk(it.dir, !it.callbackDone)
+			err := w.walk(it.dir, !it.callbackDone)
+			// The coordinator stops receiving results after an error.
+			// Let workers finish without a separate result drainer.
+			select {
+			case w.resc <- err:
+			case <-w.donec:
+				return
+			}
 		}
 	}
 }
