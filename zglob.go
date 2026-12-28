@@ -46,6 +46,17 @@ func toSlash(path string) string {
 	return buf.String()
 }
 
+// closed reports whether the closing bracket is in the rest of the pattern.
+// Without it, the opening bracket is an ordinary character.
+func closed(rest []rune, bracket rune) bool {
+	for _, c := range rest {
+		if c == bracket {
+			return true
+		}
+	}
+	return false
+}
+
 func New(pattern string) (*zenv, error) {
 	globmask := ""
 	root := ""
@@ -110,11 +121,12 @@ func New(pattern string) (*zenv, error) {
 			staticDir = false
 			if i+1 < len(cc) && cc[i+1] == '*' {
 				if i+2 < len(cc) && cc[i+2] == '/' {
-					filemask.WriteString("(.*/)?")
+					// Newlines are valid in file names. Let ** match them too.
+					filemask.WriteString("(?s:.*/)?")
 					i += 2
 				} else if i+2 == len(cc) && (i == 0 || cc[i-1] == '/') {
 					// Trailing ** as a whole path component (issue #38).
-					filemask.WriteString(".*")
+					filemask.WriteString("(?s:.*)")
 					i++
 				} else {
 					// **.go / foo**: same as a single *, not recursive.
@@ -126,11 +138,20 @@ func New(pattern string) (*zenv, error) {
 			}
 		} else if cc[i] == '[' { // range
 			staticDir = false
+			if !closed(cc[i+1:], ']') {
+				filemask.WriteString("[\\x{5B}]")
+				continue
+			}
 			var b strings.Builder
 			for j := i + 1; j < len(cc); j++ {
 				if cc[j] == ']' {
 					i = j
 					break
+				} else if cc[j] == '\\' && j+1 < len(cc) {
+					// A backslash escapes the next character inside a class
+					// too; emit it as a literal instead of a regexp escape.
+					j++
+					fmt.Fprintf(&b, "\\x{%X}", cc[j])
 				} else {
 					b.WriteRune(cc[j])
 				}
@@ -146,7 +167,7 @@ func New(pattern string) (*zenv, error) {
 				continue
 			}
 		} else {
-			if cc[i] == '{' {
+			if cc[i] == '{' && closed(cc[i+1:], '}') {
 				staticDir = false
 				var b strings.Builder
 				for j := i + 1; j < len(cc); j++ {
@@ -172,7 +193,7 @@ func New(pattern string) (*zenv, error) {
 					filemask.WriteByte(')')
 					continue
 				}
-			} else if i < len(cc)-1 && cc[i] == '!' && cc[i+1] == '(' {
+			} else if i < len(cc)-1 && cc[i] == '!' && cc[i+1] == '(' && closed(cc[i+2:], ')') {
 				i++
 				var b strings.Builder
 				for j := i + 1; j < len(cc); j++ {

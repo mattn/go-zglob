@@ -216,6 +216,10 @@ func TestMatchTrailingDoubleStar(t *testing.T) {
 		{`/*`, `/abc/def/123`, false},
 		{`foo/**`, `foo/bar`, true},
 		{`foo/**`, `foo/bar/baz`, true},
+		{`foo/**`, "foo/bar\nbaz", true},
+		{`foo/**/file`, "foo/bar\nbaz/file", true},
+		{`foo/**/file`, "foo/bar\nbaz/other", false},
+		{`foo/*`, "foo/bar\nbaz/file", false},
 		{`foo/*`, `foo/bar/baz`, false},
 		{`**`, `a/b/c.go`, true},
 		{`**.go`, `c.go`, true},
@@ -285,6 +289,35 @@ func TestMatch(t *testing.T) {
 			if !got {
 				t.Errorf("%q should match with %q", f, test.pattern)
 			}
+		}
+	}
+}
+
+func TestMatchUnclosedBracket(t *testing.T) {
+	cases := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{`foo[ab`, `foo[ab`, true},
+		{`foo[ab`, `fooaab`, false},
+		{`foo[`, `foo[`, true},
+		{`foo[`, `foo`, false},
+		{`foo{a,b`, `foo{a,b`, true},
+		{`foo{a,b`, `fooaa,b`, false},
+		{`foo{`, `foo{`, true},
+		{`foo!(a`, `foo!(a`, true},
+		{`foo!(a`, `foobba`, false},
+		{`{a,b}[`, `a[`, true},
+		{`*[`, `foo[`, true},
+	}
+	for _, c := range cases {
+		got, err := Match(c.pattern, c.name)
+		if err != nil {
+			t.Errorf("Match(%q, %q) error: %v", c.pattern, c.name, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("Match(%q, %q) = %v, want %v", c.pattern, c.name, got, c.want)
 		}
 	}
 }
@@ -531,6 +564,34 @@ func TestGlobEscapedQuestionMark(t *testing.T) {
 		}
 		if !check(got, test.expected) {
 			t.Errorf("%q: expected %v but got %v", test.pattern, test.expected, got)
+		}
+	}
+}
+
+func TestMatchEscapeInCharacterClass(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("backslash is a path separator on Windows")
+	}
+	cases := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{`[\a]`, `a`, true},
+		{`[\a]`, "\a", false},
+		{`[\d]`, `d`, true},
+		{`[\d]`, `1`, false},
+		{`[\b]`, `b`, true},
+		{`[x\]]`, `]`, true},
+		{`[x\]]`, `x]`, false},
+		{`[\]x]`, `x`, true},
+		{`[!\a]`, `a`, false},
+		{`[!\a]`, `b`, true},
+		{`[\界]`, `界`, true},
+	}
+	for _, c := range cases {
+		got, err := Match(c.pattern, c.name)
+		if err != nil || got != c.want {
+			t.Errorf("Match(%q, %q) = %v, %v; want %v, nil", c.pattern, c.name, got, err, c.want)
 		}
 	}
 }
