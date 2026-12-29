@@ -54,6 +54,8 @@ var testGlobs = []testZGlob{
 	{`**/bar/**/*.{jpg,png}`, []string{`zzz/bar/baz/joo.png`, `zzz/bar/baz/zoo.jpg`}, ""},
 	{`zzz/bar/baz/zoo.{jpg,png}`, []string{`zzz/bar/baz/zoo.jpg`}, ""},
 	{`zzz/bar/{baz,z}/zoo.jpg`, []string{`zzz/bar/baz/zoo.jpg`}, ""},
+	{`zzz/bar/baz/{*.jpg,*.gif}`, []string{`zzz/bar/baz/zoo.jpg`}, ""},
+	{`{fo*,h[n-p]o}/bar`, []string{`foo/bar`, `hoo/bar`}, ""},
 	{`zzz/nar/\{noo,x\}/joo.png`, []string{`zzz/nar/{noo,x}/joo.png`}, ""},
 	{`zzz/nar/\{noo,x\}`, []string{`zzz/nar/{noo,x}`}, ""},
 	{`zzz/nar/\{界\}`, []string{`zzz/nar/{界}`}, ""},
@@ -494,6 +496,47 @@ func TestMatchEscapeInCharacterClass(t *testing.T) {
 		got, err := Match(c.pattern, c.name)
 		if err != nil || got != c.want {
 			t.Errorf("Match(%q, %q) = %v, %v; want %v, nil", c.pattern, c.name, got, err, c.want)
+		}
+	}
+}
+
+func TestMatchWildcardsInBraces(t *testing.T) {
+	tests := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{"{*.go,*.js}", "main.go", true},
+		{"{*.go,*.js}", "main.js", true},
+		{"{*.go,*.js}", "main.c", false},
+		{"{*.go,*.js}", "cmd/main.go", false},
+		{"{a*,b}c", "abc", true},
+		{"{a*,b}c", "bbc", false},
+		{"{**/*.go,*.js}", "main.go", true},
+		{"{**/*.go,*.js}", "cmd/zglob/main.go", true},
+		{"{**/*.go,*.js}", "cmd/main.js", false},
+		{"{foo/**,bar}", "foo/a/b", true},
+		{"{foo/**,bar}", "bar/a", false},
+		{"{foo/**,bar}c", "foo/a/c", false},
+		{"{foo**,bar}", "foo/a", false},
+		{"{[a-c]1,d}", "b1", true},
+		{"{[!a-c]1,d}", "b1", false},
+		{"{[!a-c]1,d}", "d1", true},
+		{`{[\]]1,d}`, "]1", true},
+		// The bracket is not closed in its alternative.
+		{"{a[,b]}", "a[", true},
+		{"{a[,b]}", "b]", true},
+		{"{a[],b}", "a[]", true},
+	}
+	for _, tt := range tests {
+		// Backslashes in patterns are separators on Windows.
+		if runtime.GOOS == "windows" && strings.Contains(tt.pattern, `\`) {
+			continue
+		}
+		got, err := Match(tt.pattern, tt.name)
+		if err != nil {
+			t.Errorf("Match(%q, %q): %v", tt.pattern, tt.name, err)
+		} else if got != tt.want {
+			t.Errorf("Match(%q, %q) = %v, want %v", tt.pattern, tt.name, got, tt.want)
 		}
 	}
 }

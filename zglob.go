@@ -57,6 +57,57 @@ func closed(rest []rune, bracket rune) bool {
 	return false
 }
 
+// bracketClass translates the bracket class that cc starts with to a regexp.
+// It also returns the index of the closing bracket. The class is empty if there
+// is nothing between the brackets.
+func bracketClass(cc []rune) (string, int) {
+	var b strings.Builder
+	n := 0
+	for j := 1; j < len(cc); j++ {
+		if cc[j] == ']' {
+			n = j
+			break
+		} else if cc[j] == '\\' && j+1 < len(cc) {
+			// A backslash escapes the next character inside a class
+			// too; emit it as a literal instead of a regexp escape.
+			j++
+			fmt.Fprintf(&b, "\\x{%X}", cc[j])
+		} else {
+			b.WriteRune(cc[j])
+		}
+	}
+	class := b.String()
+	if class == "" {
+		return "", n
+	}
+	if len(class) > 1 && class[0] == '!' {
+		// [!abc] negates the class, same as [^abc].
+		class = "^" + class[1:]
+	}
+	return "[" + class + "]", n
+}
+
+// alternative returns the part of a brace section up to the next comma or the
+// closing brace.
+func alternative(cc []rune) []rune {
+	for i, c := range cc {
+		if c == ',' || c == '}' {
+			return cc[:i]
+		}
+	}
+	return cc
+}
+
+// closesPattern reports whether the first closing brace ends the pattern.
+func closesPattern(cc []rune) bool {
+	for i, c := range cc {
+		if c == '}' {
+			return i == len(cc)-1
+		}
+	}
+	return false
+}
+
 func New(pattern string) (*zenv, error) {
 	globmask := ""
 	root := ""
@@ -137,28 +188,10 @@ func New(pattern string) (*zenv, error) {
 				filemask.WriteString("[\\x{5B}]")
 				continue
 			}
-			var b strings.Builder
-			for j := i + 1; j < len(cc); j++ {
-				if cc[j] == ']' {
-					i = j
-					break
-				} else if cc[j] == '\\' && j+1 < len(cc) {
-					// A backslash escapes the next character inside a class
-					// too; emit it as a literal instead of a regexp escape.
-					j++
-					fmt.Fprintf(&b, "\\x{%X}", cc[j])
-				} else {
-					b.WriteRune(cc[j])
-				}
-			}
-			if pattern := b.String(); pattern != "" {
-				filemask.WriteByte('[')
-				if len(pattern) > 1 && pattern[0] == '!' {
-					// [!abc] negates the class, same as [^abc].
-					pattern = "^" + pattern[1:]
-				}
-				filemask.WriteString(pattern)
-				filemask.WriteByte(']')
+			class, n := bracketClass(cc[i:])
+			i += n
+			if class != "" {
+				filemask.WriteString(class)
 				continue
 			}
 		} else {
@@ -171,6 +204,20 @@ func New(pattern string) (*zenv, error) {
 					} else if cc[j] == '}' {
 						i = j
 						break
+					} else if rest := alternative(cc[j:]); cc[j] == '*' {
+						if len(rest) > 2 && rest[1] == '*' && rest[2] == '/' {
+							b.WriteString("(?s:.*/)?")
+							j += 2
+						} else if len(rest) == 2 && rest[1] == '*' && cc[j-1] == '/' && closesPattern(cc[j+2:]) {
+							b.WriteString("(?s:.*)")
+							j++
+						} else {
+							b.WriteString("[^/]*")
+						}
+					} else if cc[j] == '[' && len(rest) > 2 && closed(rest[1:], ']') && rest[1] != ']' {
+						class, n := bracketClass(rest)
+						b.WriteString(class)
+						j += n
 					} else {
 						c := cc[j]
 						if c == '/' {
