@@ -64,6 +64,33 @@ func TestFastWalk(t *testing.T) {
 	}
 }
 
+func TestFastWalkTrailingSeparator(t *testing.T) {
+	dir, err := ioutil.TempDir("", "fastwalk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	want := filepath.Join(dir, "file.txt")
+	if err := ioutil.WriteFile(want, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Like a filesystem root, this starting path already ends in a separator.
+	var got string
+	err = FastWalk(dir+string(os.PathSeparator), func(path string, mode os.FileMode) error {
+		if !mode.IsDir() {
+			got = path
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestFastWalkCallbackError ensures returning an application error does not
 // leave a result-draining goroutine waiting after FastWalk has returned.
 func TestFastWalkCallbackError(t *testing.T) {
