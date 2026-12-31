@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	envre = regexp.MustCompile(`^(\$[a-zA-Z][a-zA-Z0-9_]+|\$\([a-zA-Z][a-zA-Z0-9_]+\))$`)
+	envre = regexp.MustCompile(`^(\$[a-zA-Z][a-zA-Z0-9_]*|\$\([a-zA-Z][a-zA-Z0-9_]*\))$`)
 	mu    sync.Mutex
 )
 
@@ -60,7 +60,12 @@ func closed(rest []rune, bracket rune) bool {
 func New(pattern string) (*zenv, error) {
 	globmask := ""
 	root := ""
+	// literal is the pattern with ~ and set variables expanded, used when the
+	// pattern has no wildcards.
+	var literal []string
+	expanded := false
 	for n, i := range strings.Split(toSlash(pattern), "/") {
+		segment := i
 		if root == "" && (strings.ContainsAny(i, "*{[\\") || strings.Contains(i, "!(")) {
 			if globmask == "" {
 				root = "."
@@ -74,11 +79,19 @@ func New(pattern string) (*zenv, error) {
 			} else {
 				i = os.Getenv("HOME")
 			}
+			if i != "" {
+				segment, expanded = i, true
+			}
 		}
 		if envre.MatchString(i) {
 			name := strings.Trim(i[1:], "()")
-			i = strings.Trim(os.Getenv(name), `"`)
+			value, ok := os.LookupEnv(name)
+			i = strings.Trim(value, `"`)
+			if ok {
+				segment, expanded = i, true
+			}
 		}
+		literal = append(literal, segment)
 
 		globmask = path.Join(globmask, i)
 		if n == 0 {
@@ -90,6 +103,9 @@ func New(pattern string) (*zenv, error) {
 		}
 	}
 	if root == "" {
+		if expanded {
+			pattern = strings.Join(literal, "/")
+		}
 		return &zenv{
 			dirmask: "",
 			fre:     nil,
@@ -261,11 +277,11 @@ func glob(pattern string, followSymlinks bool) ([]string, error) {
 		return nil, err
 	}
 	if zenv.root == "" {
-		_, err := os.Stat(pattern)
+		_, err := os.Stat(zenv.pattern)
 		if err != nil {
 			return nil, os.ErrNotExist
 		}
-		return []string{pattern}, nil
+		return []string{zenv.pattern}, nil
 	}
 	relative := !filepath.IsAbs(pattern)
 	matches := []string{}

@@ -534,3 +534,52 @@ func TestGlobEnvDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestLiteralPatternExpansion(t *testing.T) {
+	tmpdir, err := ioutil.TempDir("", "zglob")
+	fatalIf(err)
+	defer os.RemoveAll(tmpdir)
+	tmpdir = filepath.ToSlash(tmpdir)
+	file := tmpdir + "/x.txt"
+	fatalIf(ioutil.WriteFile(file, nil, 0644))
+
+	home := "HOME"
+	if runtime.GOOS == "windows" {
+		home = "USERPROFILE"
+	}
+	for _, key := range []string{home, "Z", "ZGLOB_TEST_DIR"} {
+		if old, ok := os.LookupEnv(key); ok {
+			defer os.Setenv(key, old)
+		} else {
+			defer os.Unsetenv(key)
+		}
+		fatalIf(os.Setenv(key, tmpdir))
+	}
+
+	patterns := []string{"~/x.txt", "$Z/x.txt", "$(Z)/x.txt", "$ZGLOB_TEST_DIR/x.txt", "$(ZGLOB_TEST_DIR)/x.txt"}
+	for _, pattern := range patterns {
+		got, err := Glob(pattern)
+		if err != nil || !reflect.DeepEqual(got, []string{file}) {
+			t.Errorf("Glob(%q) = %q, %v; want %q", pattern, got, err, file)
+		}
+		if ok, err := Match(pattern, file); err != nil || !ok {
+			t.Errorf("Match(%q, %q) = %v, %v; want true", pattern, file, ok, err)
+		}
+	}
+
+	got, err := Glob("$Z/*.txt")
+	if err != nil || len(got) != 1 {
+		t.Errorf("Glob($Z/*.txt) = %q, %v; want one match", got, err)
+	}
+
+	// A file name that only looks like an unset variable stays literal.
+	curdir, err := os.Getwd()
+	fatalIf(err)
+	fatalIf(os.Chdir(tmpdir))
+	defer func() { fatalIf(os.Chdir(curdir)) }()
+	fatalIf(os.Unsetenv("Z"))
+	fatalIf(ioutil.WriteFile("$Z", nil, 0644))
+	if got, err := Glob("$Z"); err != nil || !reflect.DeepEqual(got, []string{"$Z"}) {
+		t.Errorf("Glob($Z) = %q, %v; want the literal file", got, err)
+	}
+}
