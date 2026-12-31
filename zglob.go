@@ -296,7 +296,9 @@ func glob(pattern string, followSymlinks bool) ([]string, error) {
 				mu.Unlock()
 				return nil
 			}
-			if len(path) < len(zenv.dirmask) && !strings.HasPrefix(zenv.dirmask, path+"/") {
+			// "./" means the pattern has no literal directory prefix, so no
+			// directory can be ruled out, however short its name is.
+			if zenv.dirmask != "./" && len(path) < len(zenv.dirmask) && !strings.HasPrefix(zenv.dirmask, path+"/") {
 				return filepath.SkipDir
 			}
 		}
