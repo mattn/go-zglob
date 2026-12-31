@@ -534,3 +534,26 @@ func TestGlobEnvDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobOneCharacterDirectoryWithoutPrefix(t *testing.T) {
+	tmpdir, err := ioutil.TempDir("", "zglob")
+	fatalIf(err)
+	defer os.RemoveAll(tmpdir)
+	fatalIf(os.MkdirAll(filepath.Join(tmpdir, "a"), 0755))
+	fatalIf(ioutil.WriteFile(filepath.Join(tmpdir, "a", "x.txt"), nil, 0644))
+
+	curdir, err := os.Getwd()
+	fatalIf(err)
+	fatalIf(os.Chdir(tmpdir))
+	defer func() { fatalIf(os.Chdir(curdir)) }()
+
+	for _, pattern := range []string{"**/*.txt", "*/*.txt", "*/x.txt", "{a,b}/*.txt", "[a]/*.txt"} {
+		got, err := Glob(pattern)
+		if err != nil {
+			t.Fatalf("Glob(%q): %v", pattern, err)
+		}
+		if want := []string{"a/x.txt"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("Glob(%q) = %q, want %q", pattern, got, want)
+		}
+	}
+}
