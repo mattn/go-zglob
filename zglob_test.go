@@ -28,6 +28,7 @@ type testZGlob struct {
 var testGlobs = []testZGlob{
 	{`*`, []string{`a`, `foo`, `hoo`, `zzz`}, ""},
 	{`fo*`, []string{`foo`}, ""},
+	{`fo**/baz`, []string{`foo/baz`}, ""},
 	{`foo`, []string{`foo`}, ""},
 	{`foo/*`, []string{`foo/bar`, `foo/baz`}, ""},
 	{`foo/b[a]*`, []string{`foo/bar`, `foo/baz`}, ""},
@@ -218,6 +219,11 @@ func TestMatchTrailingDoubleStar(t *testing.T) {
 		{`**.go`, `a/b/c.go`, false},
 		{`foo**`, `foobar`, true},
 		{`foo**`, `foobar/baz`, false},
+		{`foo**/bar`, `foo/bar`, true},
+		{`foo**/bar`, `foobar/bar`, true},
+		{`foo**/bar`, `foobar`, false},
+		{`foo**/bar`, `foo/sub/bar`, false},
+		{`foo/**/bar`, `foo/sub/bar`, true},
 	}
 	for _, c := range cases {
 		got, err := Match(c.pattern, c.name)
