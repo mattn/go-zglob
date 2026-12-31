@@ -503,3 +503,34 @@ func TestMatchEscapeInCharacterClass(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobEnvDirectory(t *testing.T) {
+	tmpdir, savedCwd := setup()
+	defer os.RemoveAll(tmpdir)
+	defer os.Chdir(savedCwd)
+
+	const key = "ZGLOB_TEST_DIR"
+	if old, ok := os.LookupEnv(key); ok {
+		defer os.Setenv(key, old)
+	} else {
+		defer os.Unsetenv(key)
+	}
+	if err := os.MkdirAll("src/(drafts)", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ioutil.WriteFile("src/(drafts)/notes.txt", nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, dir := range []string{"(drafts)", `"(drafts)"`} {
+		if err := os.Setenv(key, dir); err != nil {
+			t.Fatal(err)
+		}
+		for _, pattern := range []string{"src/$ZGLOB_TEST_DIR/*.txt", "src/$(ZGLOB_TEST_DIR)/*.txt"} {
+			got, err := Glob(pattern)
+			if err != nil || !check(got, []string{"src/(drafts)/notes.txt"}) {
+				t.Errorf("Glob(%q) with %s=%q returned %v, %v", pattern, key, dir, got, err)
+			}
+		}
+	}
+}

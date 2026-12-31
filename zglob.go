@@ -76,7 +76,8 @@ func New(pattern string) (*zenv, error) {
 			}
 		}
 		if envre.MatchString(i) {
-			i = strings.Trim(strings.Trim(os.Getenv(i[1:]), "()"), `"`)
+			name := strings.Trim(i[1:], "()")
+			i = strings.Trim(os.Getenv(name), `"`)
 		}
 
 		globmask = path.Join(globmask, i)
