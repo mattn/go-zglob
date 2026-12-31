@@ -28,6 +28,7 @@ type testZGlob struct {
 var testGlobs = []testZGlob{
 	{`*`, []string{`a`, `foo`, `hoo`, `zzz`}, ""},
 	{`fo*`, []string{`foo`}, ""},
+	{`fo**/baz`, []string{`foo/baz`}, ""},
 	{`foo`, []string{`foo`}, ""},
 	{`foo/*`, []string{`foo/bar`, `foo/baz`}, ""},
 	{`foo/b[a]*`, []string{`foo/bar`, `foo/baz`}, ""},
@@ -220,6 +221,11 @@ func TestMatchTrailingDoubleStar(t *testing.T) {
 		{`**.go`, `a/b/c.go`, false},
 		{`foo**`, `foobar`, true},
 		{`foo**`, `foobar/baz`, false},
+		{`foo**/bar`, `foo/bar`, true},
+		{`foo**/bar`, `foobar/bar`, true},
+		{`foo**/bar`, `foobar`, false},
+		{`foo**/bar`, `foo/sub/bar`, false},
+		{`foo/**/bar`, `foo/sub/bar`, true},
 	}
 	for _, c := range cases {
 		got, err := Match(c.pattern, c.name)
@@ -514,9 +520,15 @@ func TestMatchWildcardsInBraces(t *testing.T) {
 		{"{**/*.go,*.js}", "main.go", true},
 		{"{**/*.go,*.js}", "cmd/zglob/main.go", true},
 		{"{**/*.go,*.js}", "cmd/main.js", false},
+		{"cmd/{**/*.go,*.js}", "cmd/a/main.go", true},
+		{"{a**/b,c}", "ax/b", true},
+		{"{a**/b,c}", "ax/y/b", false},
+		{"a{**/b,c}", "ax/b", true},
+		{"a{**/b,c}", "ax/y/b", false},
 		{"{foo/**,bar}", "foo/a/b", true},
 		{"{foo/**,bar}", "bar/a", false},
 		{"{foo/**,bar}c", "foo/a/c", false},
+		{"a/{**,bar}", "a/b/c", true},
 		{"{foo**,bar}", "foo/a", false},
 		{"{[a-c]1,d}", "b1", true},
 		{"{[!a-c]1,d}", "b1", false},
@@ -537,6 +549,37 @@ func TestMatchWildcardsInBraces(t *testing.T) {
 			t.Errorf("Match(%q, %q): %v", tt.pattern, tt.name, err)
 		} else if got != tt.want {
 			t.Errorf("Match(%q, %q) = %v, want %v", tt.pattern, tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestGlobEnvDirectory(t *testing.T) {
+	tmpdir, savedCwd := setup()
+	defer os.RemoveAll(tmpdir)
+	defer os.Chdir(savedCwd)
+
+	const key = "ZGLOB_TEST_DIR"
+	if old, ok := os.LookupEnv(key); ok {
+		defer os.Setenv(key, old)
+	} else {
+		defer os.Unsetenv(key)
+	}
+	if err := os.MkdirAll("src/(drafts)", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ioutil.WriteFile("src/(drafts)/notes.txt", nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, dir := range []string{"(drafts)", `"(drafts)"`} {
+		if err := os.Setenv(key, dir); err != nil {
+			t.Fatal(err)
+		}
+		for _, pattern := range []string{"src/$ZGLOB_TEST_DIR/*.txt", "src/$(ZGLOB_TEST_DIR)/*.txt"} {
+			got, err := Glob(pattern)
+			if err != nil || !check(got, []string{"src/(drafts)/notes.txt"}) {
+				t.Errorf("Glob(%q) with %s=%q returned %v, %v", pattern, key, dir, got, err)
+			}
 		}
 	}
 }

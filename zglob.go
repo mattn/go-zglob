@@ -127,7 +127,8 @@ func New(pattern string) (*zenv, error) {
 			}
 		}
 		if envre.MatchString(i) {
-			i = strings.Trim(strings.Trim(os.Getenv(i[1:]), "()"), `"`)
+			name := strings.Trim(i[1:], "()")
+			i = strings.Trim(os.Getenv(name), `"`)
 		}
 
 		globmask = path.Join(globmask, i)
@@ -166,11 +167,12 @@ func New(pattern string) (*zenv, error) {
 		} else if cc[i] == '*' {
 			staticDir = false
 			if i+1 < len(cc) && cc[i+1] == '*' {
-				if i+2 < len(cc) && cc[i+2] == '/' {
+				atComponentStart := i == 0 || cc[i-1] == '/'
+				if atComponentStart && i+2 < len(cc) && cc[i+2] == '/' {
 					// Newlines are valid in file names. Let ** match them too.
 					filemask.WriteString("(?s:.*/)?")
 					i += 2
-				} else if i+2 == len(cc) && (i == 0 || cc[i-1] == '/') {
+				} else if atComponentStart && i+2 == len(cc) {
 					// Trailing ** as a whole path component (issue #38).
 					filemask.WriteString("(?s:.*)")
 					i++
@@ -205,10 +207,13 @@ func New(pattern string) (*zenv, error) {
 						i = j
 						break
 					} else if rest := alternative(cc[j:]); cc[j] == '*' {
-						if len(rest) > 2 && rest[1] == '*' && rest[2] == '/' {
+						// An alternative starts a component if the brace does.
+						atComponentStart := cc[j-1] == '/' ||
+							(j-1 == i || cc[j-1] == ',') && (i == 0 || cc[i-1] == '/')
+						if atComponentStart && len(rest) > 2 && rest[1] == '*' && rest[2] == '/' {
 							b.WriteString("(?s:.*/)?")
 							j += 2
-						} else if len(rest) == 2 && rest[1] == '*' && cc[j-1] == '/' && closesPattern(cc[j+2:]) {
+						} else if atComponentStart && len(rest) == 2 && rest[1] == '*' && closesPattern(cc[j+2:]) {
 							b.WriteString("(?s:.*)")
 							j++
 						} else {
