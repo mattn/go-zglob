@@ -167,7 +167,11 @@ func (w *walker) enqueue(it walkItem) {
 }
 
 func (w *walker) onDirEnt(dirName, baseName string, typ os.FileMode) error {
-	joined := dirName + string(os.PathSeparator) + baseName
+	sep := string(os.PathSeparator)
+	if len(dirName) > 0 && os.IsPathSeparator(dirName[len(dirName)-1]) {
+		sep = ""
+	}
+	joined := dirName + sep + baseName
 	if typ == os.ModeDir {
 		w.enqueue(walkItem{dir: joined})
 		return nil
